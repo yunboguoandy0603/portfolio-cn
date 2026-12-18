@@ -41,18 +41,18 @@ def public_cv():
     page=writer.pages[0]
     stream=page['/Contents']
     data=stream.get_data()
-    line=re.search(rb'130\.6 776\.589 Td /F2 9\.5 Tf\[<([0-9A-F]+)>1<0404([0-9A-F]+)>\]TJ',data)
+    line=re.search(rb'[0-9.]+ (776\.[0-9]+) Td /F2 9\.5 Tf\[<[0-9A-Fa-f]+>1<0404([0-9A-Fa-f]+)>\]TJ',data)
     assert line and len(reader.pages)==2
     first_contact=reader.pages[0].extract_text().splitlines()[1]
     phone,emails=first_contact.split('  ·  ',1)
-    assert phone.startswith('+86 ') and len(emails.split('@'))==3
+    assert phone.startswith('+86 ') and emails.count('@') in (2,3)
     font=page['/Resources']['/Font']['/F2'].get_object()
     first=int(font['/FirstChar'])
     widths=font['/Widths']
     encoded=line[2]
     width=sum(float(widths[c-first]) for c in bytes.fromhex(encoded.decode('ascii')))*.0095
     x=(float(page.mediabox.width)-width)/2
-    new_line=f'{x:.3f} 776.589 Td /F2 9.5 Tf<'.encode('ascii')+encoded+b'>Tj'
+    new_line=f'{x:.3f} {line[1].decode("ascii")} Td /F2 9.5 Tf<'.encode('ascii')+encoded+b'>Tj'
     stream.set_data(data[:line.start()]+new_line+data[line.end():])
     writer.write(str(out/cv))
     check=PdfReader(out/cv)
