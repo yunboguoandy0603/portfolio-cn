@@ -14,6 +14,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    outputs:
+      ready: ${{ steps.films.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +29,7 @@ jobs:
       - name: Prepare build tools
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install -q pypdf 'yt-dlp[default]'
+          .venv/bin/pip install -q pypdf
           if ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install --no-install-recommends -y -qq ffmpeg
@@ -35,14 +37,17 @@ jobs:
       - name: Check the original pages and install local players
         run: .venv/bin/python build.py
       - name: Verify full films and thumbnails
+        id: films
         run: |
           source .venv/bin/activate
           python prepare_media.py
       - uses: actions/upload-pages-artifact@v3
+        if: steps.films.outputs.ready == 'true'
         with:
           path: site
   deploy:
     needs: build
+    if: needs.build.outputs.ready == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

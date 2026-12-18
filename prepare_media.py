@@ -1,5 +1,5 @@
 """Assemble media from the portfolio owner's published files. No account data is used."""
-import concurrent.futures, hashlib, json, re, shutil, subprocess
+import concurrent.futures, hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
 
 catalog=json.loads(Path('films.json').read_text())
@@ -28,17 +28,8 @@ def prepare(item):
     elif fetch(assets+file.name,file):
         verify_blob(file,meta['blob'])
     else:
-        # Only the owner's original, publicly accessible portfolio videos.
-        # No account cookies, access tokens, or third-party media services.
-        source=Path('source-'+name+'.mp4')
-        stream='bestvideo[ext=mp4][vcodec^=avc1][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][vcodec^=avc1][height<=720]'
-        r=subprocess.run(['yt-dlp','--ignore-config','--no-playlist','--no-progress','--retries','1',
-            '--socket-timeout','15','-f',stream,'--merge-output-format','mp4','-o',str(source),
-            'https://www.youtube.com/watch?v='+key],timeout=200)
-        if r.returncode or not source.is_file():
-            return name
-        subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-map','0:v:0','-map','0:a:0?',
-            '-map_metadata','-1','-c','copy','-movflags','+faststart',str(file)],check=True)
+        file.unlink(missing_ok=True)
+        return name
     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration:stream=codec_name','-of','json',str(file)]))
     assert abs(float(info['format']['duration'])-meta['duration']) < 0.65, name
     assert {'h264','aac'}.issubset({s['codec_name'] for s in info['streams']}),name
@@ -50,6 +41,15 @@ def prepare(item):
 
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     missing=list(filter(None,pool.map(prepare,catalog.items())))
-if missing:
-    raise SystemExit('Missing full video files: '+', '.join(missing))
-assert len(list(out.glob('*.mp4')))==len(catalog)==15
+complete=not missing and len(list(out.glob('*.mp4')))==len(catalog)==15
+notice='All 15 films verified.' if complete else 'Waiting for full videos: '+', '.join(missing)
+print(notice)
+if 'GITHUB_OUTPUT' in os.environ:
+    with open(os.environ['GITHUB_OUTPUT'],'a') as fd:
+        print('ready='+str(complete).lower(),file=fd)
+    with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as fd:
+        print('### Portfolio videos\n'+notice,file=fd)
+        if not complete:
+            print('The site has not been published by this run. Add the missing MP4s in media/ or publish the films-v1 release.',file=fd)
+elif not complete:
+    raise SystemExit(notice)
