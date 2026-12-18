@@ -1,0 +1,56 @@
+name: Publish the portfolio with embedded films
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: portfolio-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: yunboguoandy0603/portfolio
+          ref: '0fd951208411af428eb0dfc0c215a351ce2df54a'
+          path: original
+          persist-credentials: false
+      - name: Prepare build tools
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q pypdf 'yt-dlp[default]'
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y -qq ffmpeg
+          fi
+      - name: Check the original pages and install local players
+        run: .venv/bin/python build.py
+      - name: Verify full films and thumbnails
+        run: |
+          source .venv/bin/activate
+          python prepare_media.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Publish the independent site
+        id: pages
+        uses: actions/deploy-pages@v4
